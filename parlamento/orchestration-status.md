@@ -1,7 +1,11 @@
-# Host-neutral orchestration prototype
+# Estado de la orquestación en Alpha 3
 
-The adapter accepts an injected backend; it does not ship a native Codex or ChatGPT binding. FakeHost tests are simulations only. The host must implement EGM persona and standard resolution, scope checks, native fresh-context dispatch, task completion verification and actual token limits. A boolean capability declaration is not independent proof.
+La ruta activa es skills/parlamento/SKILL.md con parlamento/provider.py.
+El coordinador nativo distribuye solicitudes y registra resultados. El
+proveedor reserva lotes de la misma fase, admite resultados fuera de orden
+y conserva las barreras, los informes y los cierres independientes.
 
-Session checkpoints retain multiple rounds, drafts, task outputs and conservative token reservations. Pending calls block replay after interruption; host reconciliation and retry are not yet implemented. Storage is trusted single-writer local JSON, not encrypted or tamper-proof. Do not publish session files. The budget counts reserved tokens and calls, not measured billing; it excludes work outside the adapter. Dispatch is sequential. Round initiation is manual; critical-only reopening, synthesis, independent closure and EGM Resolve approval integration remain pending. No upstream files modified.
-
-Run: python -m unittest discover -s parlamento/tests -v
+Consulta README.md de este directorio para el contrato, presupuestos y
+recuperación. La persistencia requiere un único escritor. Los recibos no
+son una prueba autenticada de ejecución. Los ensayos con respuestas sintéticas
+miden el comportamiento del protocolo, no la calidad de los revisores.
