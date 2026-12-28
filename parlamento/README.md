@@ -1,4 +1,4 @@
-# Parlamento 2.0 Alpha 2
+# Parlamento 2.0 Alpha 3
 
 Adaptación de Elephant-Goldfish Model de Google bajo Apache-2.0. Desde el
 repositorio ejecuta con Python 3.10+ en un destino nuevo.
@@ -74,7 +74,7 @@ otra sesión. Conserva el historial de la anterior.
 ## Límites
 
 pending muestra solicitudes incompletas. Reconcilia con el host antes de
-continuar. Si no puedes recuperar el resultado, detente. El transporte es
+continuar. Si no puedes recuperar el resultado, detente. La escritura es
 secuencial. El coordinador utiliza herramientas nativas, Python no crea agentes
 por sí solo. El registro local confía en el host y en un único escritor. No
 autentica recibos, aprobaciones ni pruebas. No publiques la sesión.
@@ -103,3 +103,31 @@ solo se usan para datos efectivos devueltos por el host. Se rechazan
 discrepancias explícitas. Si el host no informa estos datos quedan en null.
 La aceptación del lanzamiento no constituye certificación del modelo interno.
 Sin routing se conserva la configuración predeterminada de Alpha 1.
+
+## Lotes paralelos
+
+Define `panel.parallelism` con un entero entre 1 y el tamaño del panel.
+Con 1 o sin este campo se mantiene la respuesta individual de Alpha 2.
+Con un valor mayor, la respuesta de despacho tiene la forma
+`{"batch":[{"key":"…","digest":"…","request":{}}]}`, incluso si solo queda
+un trabajo. Cada elemento lleva su propia solicitud completa.
+
+Elige como máximo los puestos nativos libres. El coordinador lanza cada
+elemento en un contexto separado y guarda el identificador de la ejecución.
+Solo el coordinador escribe la sesión. Procesa cada recibo con submit, de uno
+en uno, en cualquier orden. Cuando no queden pendientes, repite next o audit
+según corresponda. Nunca envíes el lote completo a un revisor. pending permite
+reconciliar el lote interrumpido, sin volver a reservar tareas.
+
+La reserva se realiza por lote antes del despacho. Un lote que no cabe en el
+presupuesto se bloquea entero. Cada ronda de N revisores requiere entre 4N y
+7N llamadas, incluida la auditoría. Con 12 revisores, tres preguntas por
+persona y cinco rondas, el máximo es 420 llamadas más el sondeo y la síntesis.
+Solo se reabre ante críticos. El número de rondas es un límite, no una meta.
+
+Para sesiones nuevas con enforced es obligatorio verificar el límite duro
+del host y declarar panel.host_cap_verified con valor true. El lanzador debe
+aplicar request.max_total_tokens antes de ejecutar cada agente. Si el host
+solo limita la salida o informa el uso después, el modo enforced no es viable.
+El indicador expresa la verificación del coordinador, no mide el consumo.
+No reanudes sesiones enforced antiguas sin esa verificación.
