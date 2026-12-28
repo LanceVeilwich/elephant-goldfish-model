@@ -1,4 +1,4 @@
-# Parlamento 2.0 Alpha 1
+# Parlamento 2.0 Alpha 2
 
 Adaptación de Elephant-Goldfish Model de Google bajo Apache-2.0. Desde el
 repositorio ejecuta con Python 3.10+ en un destino nuevo.
@@ -84,3 +84,22 @@ Usa enforced solo si el host limita y mide los tokens de entrada y salida e
 informa tokens en cada recibo. Ni el sondeo inicial ni la síntesis del coordinador
 se cuentan en este presupuesto. Los módulos native.py y audit.py son prototipos
 anteriores. Para este flujo usa provider.py y skills/parlamento/SKILL.md.
+
+## Selección opcional de modelos
+
+Antes de init consulta el catálogo real del host. Si el usuario solicita
+selección por fase, añade a panel los campos siguientes con los valores
+permitidos por ese catálogo. Este ejemplo muestra un subconjunto.
+
+```json
+{"catalog":{"gpt-6-luna":["max"],"gpt-6.2-sol":["high"]},
+ "routing":{"blind":{"model":"gpt-6-luna","effort":"max"},
+            "review":{"model":"gpt-6.2-sol","effort":"high"}}}
+```
+
+El coordinador transmite request.selection al lanzador y copia la selección
+que envió en requested del recibo. Los campos model y effort del recibo
+solo se usan para datos efectivos devueltos por el host. Se rechazan
+discrepancias explícitas. Si el host no informa estos datos quedan en null.
+La aceptación del lanzamiento no constituye certificación del modelo interno.
+Sin routing se conserva la configuración predeterminada de Alpha 1.
