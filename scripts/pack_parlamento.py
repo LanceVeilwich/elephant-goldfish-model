@@ -14,7 +14,7 @@ def build(root, output):
         for name in ("plugin.json", ".codex-plugin/plugin.json"):
             path = stage / name
             meta = json.loads(path.read_text(encoding="utf-8"))
-            meta.update(name="parlamento", version="2.0.0-alpha.1",
+            meta.update(name="parlamento", version="2.0.0-alpha.2",
                         author={"name": "LanceVeilwich"}, homepage=repo,
                         repository=repo, description="Deliberación y auditoría de planes con EGM.")
             if name == "plugin.json":
