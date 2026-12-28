@@ -85,3 +85,27 @@ class ProviderTests(unittest.TestCase):
     def test_new_blocker(self):
         self.assertEqual(self.cycle(True)["status"], "BLOCKED")
         self.assertRaises(Blocked, self.step, "reopen", draft="v2")
+
+    def configure_routes(self):
+        self.config["panel"].update(catalog={"first": ["max"], "second": ["high"]},
+            routing=dict(blind=dict(model="first", effort="max"),
+                         review=dict(model="second", effort="high")))
+
+    def test_unsupported_effort_fails_before_creation(self):
+        self.configure_routes()
+        self.config["panel"]["routing"]["blind"]["effort"] = "unsupported"
+        self.assertRaises(Blocked, self.step, "init", **self.config)
+        self.assertFalse(self.path.exists())
+
+    def test_model_transition_and_mismatch(self):
+        self.configure_routes()
+        routes = self.config["panel"]["routing"]
+        job = self.step("init", **self.config)
+        self.assertRaises(Blocked, self.send, job, [])
+        for bad in (dict(model="second"), dict(effort="high")):
+            self.assertRaises(Blocked, self.send, job, [], requested=routes["blind"], **bad)
+        for who in "abc":
+            self.assertEqual(job["request"]["selection"], routes["blind"])
+            self.send(job, [], requested=routes["blind"])
+            job = self.step("next")
+        self.assertEqual(job["request"]["selection"], routes["review"])
