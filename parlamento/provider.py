@@ -63,7 +63,15 @@ class DirectEGM(Adapter):
 
     def __init__(self, session):
         self.s = session
+        require("panel" in session.data, "incomplete session configuration")
+        check_accounting(session.data["panel"])
         self.cap = session.data["panel"]["cap"]
+
+    def check_budget(self, count):
+        d = self.s.data
+        require(d["calls"] + count <= d["max_calls"] and
+                d["reserved_tokens"] + self.cap * count <= d["max_tokens"],
+                "budget exhausted")
 
     def _peers(self, key, payload):
         """Enumerate independent work from one frozen phase only."""
@@ -94,9 +102,7 @@ class DirectEGM(Adapter):
                 if len(peers) == width:
                     break
         require(peers and peers[0][0] == key, "phase ordering mismatch")
-        require(d["calls"] + len(peers) <= d["max_calls"] and
-                d["reserved_tokens"] + self.cap * len(peers) <= d["max_tokens"],
-                "budget exhausted")
+        self.check_budget(len(peers))
         batch = [self._reserve(name, item) for name, item in peers]
         self.s.save()
         raise Dispatch(batch[0] if width == 1 else {"batch": batch})
@@ -272,6 +278,7 @@ def main(path, action, data):
     if action == "reopen":
         require(s.data.get("decision", {}).get("status") == "BLOCKED"
                 and text(data["draft"]), "no critical reopening")
+        bridge.check_budget(s.data["panel"].get("parallelism", 1))
         s.data.pop("decision")
         s.start_round(data["draft"])
     require(action in ("init", "next", "reopen"), "unknown action")
