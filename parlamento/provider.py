@@ -65,6 +65,9 @@ class DirectEGM(Adapter):
         request = dict(payload, scope=d["panel"]["scopes"][payload["reviewer"]],
                        panel=d["reviewers"], reservation=self.cap,
                        isolation=d["panel"]["isolation"])
+        if "routing" in d["panel"]:
+            stage = "blind" if payload["phase"] == "blind" else "review"
+            request["selection"] = d["panel"]["routing"][stage]
         signature = digest(request)
         if key in tasks:
             task = tasks[key]
@@ -88,6 +91,12 @@ class DirectEGM(Adapter):
                 and receipt["completed"] is True and receipt["reads_verified"] is True
                 and text(receipt["task_id"]) and all(t.get("task_id") != receipt["task_id"]
                 for t in d["tasks"].values()), "unverified or duplicate receipt")
+        selection = task["request"].get("selection")
+        if selection:
+            require(receipt.get("requested") == selection and
+                    receipt.get("model", selection["model"]) == selection["model"] and
+                    receipt.get("effort", selection["effort"]) == selection["effort"],
+                    "model or effort mismatch")
         used = receipt.get("tokens")
         require((used is None and d["panel"]["accounting"] == "reservation") or
                 (type(used) is int and 0 <= used <= self.cap), "invalid token usage")
@@ -108,7 +117,8 @@ class DirectEGM(Adapter):
             findings(out, who)
         task.pop("request")
         task.update(state="complete", task_id=receipt["task_id"], output=out,
-                    tokens=used, model=receipt.get("model"), reads_verified=True)
+                    tokens=used, requested=selection, effort=receipt.get("effort"),
+                    model=receipt.get("model"), reads_verified=True)
         self.s.save()
 
     def final(self, candidate, directory, approval=None):
@@ -181,6 +191,16 @@ def create(path, config):
             and text(panel["probe_task"]) and panel["probe_passed"] is True
             and panel["accounting"] in ("reservation", "enforced")
             and type(panel["cap"]) is int and panel["cap"] > 0, "invalid preflight")
+    if "routing" in panel:
+        routes = panel["routing"]
+        catalog = panel.get("catalog")
+        require(isinstance(routes, dict) and set(routes) == {"blind", "review"}
+                and isinstance(catalog, dict), "missing model catalog or routing")
+        for route in routes.values():
+            require(isinstance(route, dict) and set(route) == {"model", "effort"}
+                    and text(route["model"]) and text(route["effort"])
+                    and isinstance(catalog.get(route["model"]), list)
+                    and route["effort"] in catalog[route["model"]], "unsupported selection")
     for name, scope in panel["scopes"].items():
         require(text(name) and isinstance(scope, dict) and text(scope.get("persona"))
                 and Path(scope["persona"]).is_absolute() and Path(scope["persona"]).is_file()
