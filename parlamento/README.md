@@ -1,11 +1,86 @@
-# Parlamento v2.0 prototype
+# Parlamento 2.0 Alpha 1
 
-This additive Python module is a deterministic ledger for the deliberation phase, not an agent runtime. No upstream EGM files are changed.
+Adaptación de Elephant-Goldfish Model de Google bajo Apache-2.0. Desde el
+repositorio ejecuta con Python 3.10+ en un destino nuevo.
 
-Integration point: collect individual outputs in the direct dispatch path of egm-review-loop Step 2.2 before consolidation and Step 2.3 resolution. Preserve original reports, format-module scope and deterministic checks. Reuse egm-resolve only with its approval gates. The existing EGM convergence rules remain unchanged until an explicit Parlamento adapter is implemented.
+    python3 -m unittest discover -s parlamento/tests -v
+    python3 scripts/pack_parlamento.py dist
 
-Native adapter pending: verify fresh-context capability per docs/codex.md, dispatch reviewers, retain raw reports and provenance, distribute frozen snapshots, collect revisions and questions, then hand off to Elephant. No native agent means stop; separately labeled same-context critique requires explicit consent. Never represent ledger entries as proof of independent execution.
+Extrae parlamento.zip en una carpeta vacía. En Codex CLI, desde esa carpeta,
+instala el catálogo local y el plugin. Conserva la carpeta del catálogo.
 
-Current limitations: in-memory only; no immutable storage, report schema, evidence verification, model selection, retry/budget tracking, or native dispatch. The approval gate trusts caller-supplied audit and evidence fields; it is not a security boundary. Do not use for production approval.
+    codex plugin marketplace add .
+    codex plugin add parlamento@parlamento
 
-Run prototype tests from repository root: python -m unittest discover -s parlamento/tests
+En una sesión nueva pide «Usa Parlamento con tres revisores sobre este plan».
+El paquete integra las skills EGM. Evita activar otra copia simultánea. El
+generador original de EGM no empaqueta el motor. En ChatGPT la ejecución
+depende de que el entorno permita cargar el paquete y exponga las herramientas
+necesarias. La instalación en Codex no instala el plugin en ChatGPT.
+
+## Protocolo del coordinador
+
+Desde la raíz instalada ejecuta un proceso por transición. Sustituye las rutas
+de ejemplo por rutas privadas absolutas. El archivo de sesión debe ser nuevo.
+
+    python3 -B -m parlamento.provider /priv/s.json init < /priv/config.json
+    python3 -B -m parlamento.provider /priv/s.json submit < /priv/receipt.json
+    python3 -B -m parlamento.provider /priv/s.json next
+
+Ejemplo de configuración. Completa files con los estándares y objetivos
+autorizados, y probe_task con el ID real de la prueba previa.
+
+```json
+{"draft":"Texto íntegro V0","max_rounds":1,"max_calls":21,"max_tokens":420000,
+ "panel":{"cap":20000,"accounting":"reservation","probe_passed":true,
+ "probe_task":"REEMPLAZAR","isolation":{"fork_turns":"none"},"scopes":{
+ "design":{"persona":"/plugin/agents/design_critic.md","files":[]},
+ "style":{"persona":"/plugin/agents/style.md","files":[]},
+ "structure":{"persona":"/plugin/agents/structural.md","files":[]}}}}
+```
+
+init, next, reopen y audit pueden devolver key, digest y request. El host
+ejecuta el agente. Copia key y digest exactos en el recibo, junto al ID único
+de ejecución y al resultado real. Omite model si no se conoce.
+
+```json
+{"key":"1:blind:design","digest":"REEMPLAZAR","task_id":"ID_REAL",
+ "completed":true,"reads_verified":true,"tokens":null,
+ "output":[{"reviewer":"design","id":"D1","severity":"Blocker",
+ "detail":"Ubicación, evidencia, impacto y corrección propuesta"}]}
+```
+
+- blind y reconsider devuelven listas, incluso vacías. Severidades admitidas
+  son Blocker, critical, Major y Nit. questions devuelve pares como
+  [["style","¿Cómo afecta este cambio al criterio de aceptación?"]].
+  answer-N devuelve texto. Tras submit vuelve a next hasta synthesis.
+- Para auditar usa audit con {"candidate":"texto V1"} por entrada estándar.
+  Tras cada submit repite audit con el mismo texto. El output del agente es
+  {"findings":[],"closures":{}}. Cada clave de closures es una clave de
+  request.critical. Su valor debe seguir este ejemplo y referirse a un archivo
+  regular en el directorio privado de la sesión.
+
+```json
+{"revision":"COPIAR_REQUEST_REVISION","status":"verified_fixed","test_result":"PASS",
+ "reason":"Prueba y resultado comprobado","evidence":"prueba.txt","sha256":"SHA256_HEX"}
+```
+
+También se admite verified_refuted. Cada aparición crítica requiere cobertura.
+Si hay BLOCKED usa reopen con {"draft":"texto V2"} si quedan rondas. Tras
+AWAITING_HUMAN y consentimiento explícito repite audit agregando el campo
+approval con el token presentado. Para cambiar una propuesta sin críticos inicia
+otra sesión. Conserva el historial de la anterior.
+
+## Límites
+
+pending muestra solicitudes incompletas. Reconcilia con el host antes de
+continuar. Si no puedes recuperar el resultado, detente. El transporte es
+secuencial. El coordinador utiliza herramientas nativas, Python no crea agentes
+por sí solo. El registro local confía en el host y en un único escritor. No
+autentica recibos, aprobaciones ni pruebas. No publiques la sesión.
+
+Cada solicitud reserva cap sin reembolso. reservation admite consumo desconocido.
+Usa enforced solo si el host limita y mide los tokens de entrada y salida e
+informa tokens en cada recibo. Ni el sondeo inicial ni la síntesis del coordinador
+se cuentan en este presupuesto. Los módulos native.py y audit.py son prototipos
+anteriores. Para este flujo usa provider.py y skills/parlamento/SKILL.md.
