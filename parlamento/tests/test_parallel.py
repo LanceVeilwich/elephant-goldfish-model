@@ -122,3 +122,28 @@ class BatchTests(unittest.TestCase):
             self.assertRaises(Blocked, self.step, "submit", **batch[0],
                 completed=True, reads_verified=True, task_id="test", tokens=used, output=[])
         self.assertEqual(len(self.step("pending")), 12)
+
+    def test_legacy_enforced_checkpoint(self):
+        self.step("init", **self.config)
+        state = json.loads(self.path.read_text())
+        state["panel"]["accounting"] = "enforced"
+        self.path.write_text(json.dumps(state))
+        for action in ("pending", "next"):
+            self.assertRaisesRegex(Blocked, "verified hard", self.step, action)
+
+    def test_unfunded_reopen_preserves_decision(self):
+        self.config["max_calls"] = 48
+        batch = self.step("init", **self.config)
+        for _ in range(3):
+            for job in batch:
+                self.send(job, [])
+            batch = self.step()
+        jobs = self.step("audit", candidate="candidate")
+        for job in jobs:
+            item = dict(id="x", reviewer=job["request"]["reviewer"],
+                        severity="Blocker", detail="gap")
+            self.send(job, dict(findings=[item], closures={}))
+        self.assertEqual(self.step("audit", candidate="candidate")["status"], "BLOCKED")
+        before = self.path.read_bytes()
+        self.assertRaises(Blocked, self.step, "reopen", draft="new draft")
+        self.assertEqual(self.path.read_bytes(), before)
