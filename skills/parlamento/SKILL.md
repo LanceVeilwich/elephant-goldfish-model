@@ -57,3 +57,13 @@ Si se agota, informa lo pendiente. Deja observaciones menores al pie. Presenta
 propuesta, riesgos, evidencia y límites al humano. Solo tras su aprobación
 explícita de esa versión envía el token. Nunca inventes modelos, recibos ni
 aprobaciones. APPROVED no concede permiso para escribir o publicar.
+
+## Modelos por fase
+
+Si se solicita selección de modelos, antes de init consulta las opciones reales
+del host y configura panel.catalog y panel.routing como indica parlamento/README.md.
+Si falta una combinación solicitada, informa y detente sin sustituirla.
+Para cada request.selection usa exactamente su model y effort en el lanzamiento
+nativo, con contexto vacío. Registra en requested lo enviado. Registra model
+y effort efectivos solo si el host los devuelve. Distingue en el informe
+selección solicitada, lanzamiento aceptado y ejecución certificada.
