@@ -11,7 +11,7 @@ class Blocked(RuntimeError):
     pass
 
 class Session:
-    def __init__(self, path, reviewers, draft, max_calls, max_rounds, max_tokens):
+    def __init__(self, path, reviewers, draft, max_calls, max_rounds, max_tokens, *, panel=None):
         self.path = Path(path)
         if self.path.exists():
             raise FileExistsError(self.path)
@@ -22,6 +22,8 @@ class Session:
                          rounds=[], tasks={}, max_calls=max_calls,
                          max_rounds=max_rounds, max_tokens=max_tokens,
                          calls=0, reserved_tokens=0)
+        if panel is not None:
+            self.data["panel"] = panel
         self.save()
 
     @classmethod
