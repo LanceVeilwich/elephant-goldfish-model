@@ -48,6 +48,12 @@ def check_closure(key, c, critical, who, revision, directory):
             "evidence changed")
 
 
+def check_accounting(panel):
+    if panel["accounting"] == "enforced":
+        require(panel.get("host_cap_verified") is True,
+                "enforced requires a verified hard input and output limit on the host")
+
+
 class Dispatch(Exception):
     """Pause execution until the host submits the requested native result."""
 
@@ -59,12 +65,50 @@ class DirectEGM(Adapter):
         self.s = session
         self.cap = session.data["panel"]["cap"]
 
+    def _peers(self, key, payload):
+        """Enumerate independent work from one frozen phase only."""
+        d = self.s.data
+        if payload["phase"].startswith("answer-"):
+            for number, (sender, recipient, question) in d["rounds"][-1]["questions"].items():
+                phase = f"answer-{number}"
+                yield f"{len(d['rounds'])}:{phase}:{recipient}", dict(
+                    payload, phase=phase, reviewer=recipient, sender=sender, question=question)
+        else:
+            # Reviewer identifiers can themselves contain colons.
+            prefix = key[:-len(payload["reviewer"])]
+            for who in d["reviewers"]:
+                yield prefix + who, dict(payload, reviewer=who)
+
     def call(self, key, payload):
+        d = self.s.data
+        if key in d["tasks"]:
+            return self._reserve(key, payload)
+        check_accounting(d["panel"])
+        width = d["panel"].get("parallelism", 1)
+        require(not any(t["state"] == "pending" for t in d["tasks"].values()),
+                "reconcile previous batch first")
+        peers = []
+        for name, item in self._peers(key, payload):
+            if name not in d["tasks"]:
+                peers.append((name, item))
+                if len(peers) == width:
+                    break
+        require(peers and peers[0][0] == key, "phase ordering mismatch")
+        require(d["calls"] + len(peers) <= d["max_calls"] and
+                d["reserved_tokens"] + self.cap * len(peers) <= d["max_tokens"],
+                "budget exhausted")
+        batch = [self._reserve(name, item) for name, item in peers]
+        self.s.save()
+        raise Dispatch(batch[0] if width == 1 else {"batch": batch})
+
+    def _reserve(self, key, payload):
         d = self.s.data
         tasks = d["tasks"]
         request = dict(payload, scope=d["panel"]["scopes"][payload["reviewer"]],
                        panel=d["reviewers"], reservation=self.cap,
                        isolation=d["panel"]["isolation"])
+        if d["panel"]["accounting"] == "enforced":
+            request["max_total_tokens"] = self.cap
         if "routing" in d["panel"]:
             stage = "blind" if payload["phase"] == "blind" else "review"
             request["selection"] = d["panel"]["routing"][stage]
@@ -81,8 +125,7 @@ class DirectEGM(Adapter):
         d["reserved_tokens"] += self.cap
         tasks[key] = dict(state="pending", digest=signature, reservation=self.cap,
                           request=request, reviewer=payload["reviewer"], phase=payload["phase"])
-        self.s.save()
-        raise Dispatch(dict(key=key, digest=signature, request=request))
+        return dict(key=key, digest=signature, request=request)
 
     def submit(self, receipt):
         d = self.s.data
@@ -191,6 +234,9 @@ def create(path, config):
             and text(panel["probe_task"]) and panel["probe_passed"] is True
             and panel["accounting"] in ("reservation", "enforced")
             and type(panel["cap"]) is int and panel["cap"] > 0, "invalid preflight")
+    check_accounting(panel)
+    width = panel.get("parallelism", 1)
+    require(type(width) is int and 1 <= width <= len(panel["scopes"]), "invalid parallelism")
     if "routing" in panel:
         routes = panel["routing"]
         catalog = panel.get("catalog")
@@ -206,11 +252,8 @@ def create(path, config):
                 and Path(scope["persona"]).is_absolute() and Path(scope["persona"]).is_file()
                 and isinstance(scope.get("files"), list)
                 and all(Path(p).is_absolute() and Path(p).is_file() for p in scope["files"]), "invalid scope")
-    s = Session(path, list(panel["scopes"]), config["draft"], config["max_calls"],
-                config["max_rounds"], config["max_tokens"])
-    s.data["panel"] = panel
-    s.save()
-    return s
+    return Session(path, list(panel["scopes"]), config["draft"], config["max_calls"],
+                   config["max_rounds"], config["max_tokens"], panel=panel)
 
 
 def main(path, action, data):
