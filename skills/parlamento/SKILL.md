@@ -67,3 +67,20 @@ Para cada request.selection usa exactamente su model y effort en el lanzamiento
 nativo, con contexto vacío. Registra en requested lo enviado. Registra model
 y effort efectivos solo si el host los devuelve. Distingue en el informe
 selección solicitada, lanzamiento aceptado y ejecución certificada.
+
+## Despacho paralelo
+
+Configura panel.parallelism según los puestos nativos libres hasta el tamaño del
+panel. Usa 1 si el host no permite concurrencia. En modo máximo elige 12
+perspectivas y hasta cinco rondas, con límites acordados. Para cada respuesta
+batch lanza concurrentemente un agente nuevo por elemento sin exponer el resto
+del lote. Mantén la relación key, digest e identificador nativo en el registro
+privado. Solo el coordinador ejecuta submit y lo hace en serie, sin importar
+el orden de finalización. Espera a todos antes de next o audit. Detén el
+avance si falta un recibo. Si el presupuesto no cubre el lote no lo fracciones
+para eludir el límite. Distingue las pruebas simuladas de las reales.
+
+Para enforced, verifica antes de init que el host aplica un límite duro por
+llamada que incluye entrada y salida. Solo entonces fija panel.host_cap_verified
+en true y aplica request.max_total_tokens al lanzar cada agente. Si falta esa
+capacidad detente. No conviertas un límite de gasto en reserva sin consentimiento.
